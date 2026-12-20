@@ -1,0 +1,33 @@
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Ollama
+OLLAMA_HOST = os.getenv(
+    "OLLAMA_HOST",
+    "http://localhost:11434"
+)
+
+OLLAMA_MODEL = os.getenv(
+    "OLLAMA_MODEL",
+    "qwen3:4b"
+)
+
+# ThingSpeak
+THINGSPEAK_CHANNEL_ID = os.getenv("THINGSPEAK_CHANNEL_ID")
+THINGSPEAK_READ_API_KEY = os.getenv("THINGSPEAK_READ_API_KEY")
+
+# Database
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "sqlite:///./data/monitoring.db"
+)
+
+# Application
+APP_NAME = "Home AI Monitor"
+TELEMETRY_INTERVAL = 60
+
+# Display metadata for the monitored home. Weather notifications are based on
+# the weather values uploaded by the Raspberry Pi for this location.
+LOCATION_NAME = os.getenv("LOCATION_NAME", "Sethuvalai, Vellore")

@@ -1,0 +1,14 @@
+[Unit]
+Description=Home AI Monitor Raspberry Pi telemetry
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=jeeva
+ExecStart=/home/jeeva/scripts/new_telemetry.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

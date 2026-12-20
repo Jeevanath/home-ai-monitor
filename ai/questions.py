@@ -1,0 +1,207 @@
+import re
+import os
+from datetime import date, datetime, time, timedelta
+from typing import Literal
+
+from pydantic import BaseModel, Field, ValidationError
+
+from analytics.dashboard import IST, report
+from integrations.ollama_client import ask_qwen
+from integrations.telemetry_parser import _number
+
+
+class Query(BaseModel):
+    topic: Literal["temperature", "fan", "energy", "availability", "system", "weather",
+                   "cooling", "trend", "summary", "unsupported"]
+    period: Literal["today", "yesterday", "last24", "last7", "last30", "month",
+                    "previous_month", "week", "previous_week", "dates", "all"]
+    start: str
+    end: str
+    watts: float = Field(ge=0, le=10000)
+
+
+def bounds(q, now):
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    day = timedelta(days=1)
+    week = midnight - day*now.weekday()
+    month = midnight.replace(day=1)
+    if q.period == "dates":
+        first = datetime.combine(date.fromisoformat(q.start), time.min, IST)
+        last = datetime.combine(date.fromisoformat(q.end), time.min, IST) + day
+        if first >= min(last, now):
+            raise ValueError("Invalid dates")
+        return first, min(last, now)
+    if q.period == "all":
+        from contextlib import closing
+        from database.archive import connect, THINGSPEAK_CHANNEL_ID
+        with closing(connect()) as db:
+            stamp = db.execute("SELECT min(stamp) FROM feeds WHERE channel=?",
+                               (THINGSPEAK_CHANNEL_ID,)).fetchone()[0]
+        if stamp is None:
+            raise ValueError("No data")
+        return datetime.fromtimestamp(stamp, IST), now
+    return {"today": (midnight, now), "yesterday": (midnight-day, midnight),
+            "last24": (now-day, now), "last7": (now-day*7, now),
+            "last30": (now-day*30, now), "month": (month, now),
+            "previous_month": ((month-day).replace(day=1), month),
+            "week": (week, now), "previous_week": (week-day*7, week)}[q.period]
+
+
+def resolve(q, question):
+    """Give explicit time ranges and units precedence over model guesses."""
+    text = question.lower()
+    temperature_change_question = bool(re.search(r"why|reason|dip|drop|fell|decrease", text))
+    month_gap_question = bool(re.search(
+        r"which month|what month|month.*(most|highest|maximum).*\b(power cuts?|outages?|gaps?|interruptions?)\b",
+        text,
+    ))
+    watts = re.search(r"\b(\d+(?:\.\d+)?)\s*(?:w|watts?)\b", text)
+    q.watts = float(watts[1]) if watts else 0
+    for pattern, topic in [
+        (r"power cuts?|outages?|availability|gaps?|missing|interruptions?|why|reason|dip|drop|fell|decrease", "availability"),
+        (r"uptime|how long.*(rpi|raspberry|system).*up|cpu load|processor load|system load", "system"),
+        (r"energy|electric|kwh|watt.hours", "energy"),
+        (r"trend|season|monthly|over time|getting hotter", "trend"),
+        (r"outside|outdoor|ambient|correlat|weather", "weather"),
+        (r"cooling|efficien", "cooling"),
+        (r"fan.*(run|on|operat|hour)|how (long|many hours).*fan", "fan"),
+        (r"temperature|cpu temp|hottest|coldest", "temperature"),
+    ]:
+        if re.search(pattern, text):
+            q.topic = topic
+            break
+    dates = re.findall(r"\b\d{4}-\d\d-\d\d\b", text)
+    rolling = re.search(r"(?:last|past) (\d+) (hours?|days?|weeks?)", text)
+    if dates:
+        q.period, q.start, q.end = "dates", dates[0], dates[-1]
+    elif rolling:
+        hours = int(rolling[1]) * {"hour":1,"day":24,"week":168}[rolling[2].rstrip("s")]
+        if not 0 < hours <= 87600:
+            raise ValueError("Range too large")
+        return hours
+    else:
+        for phrase, period in [("yesterday","yesterday"), ("today","today"),
+                               ("last month","previous_month"), ("this month","month"),
+                               ("last week","previous_week"), ("this week","week"),
+                               ("all history","all"), ("all time","all"), ("entire","all"),
+                               ("seasonal","all"), ("monthly","all")]:
+            if phrase in text:
+                q.period = period
+                break
+    if month_gap_question:
+        q.topic = "availability"
+        q.period = "all"
+        q.start = "month_gap_count"
+    elif temperature_change_question:
+        q.start = "temperature_change"
+
+
+def answer(question, verified):
+    now = datetime.now(IST)
+    prompt = f"""Classify this Raspberry Pi archive question. Today is {now.date()} IST.
+Use weather for outdoor vs CPU relationships, cooling for fan effectiveness,
+availability for outages, power cuts or uptime, trend for monthly/seasonal changes.
+Use energy for electricity consumption. Use unsupported for unrelated requests.
+For availability questions, preserve the user's requested operation in the
+question text (for example: longest gap, latest gap, total missing time, or
+number of gaps). Do not calculate metrics; Python will calculate them exactly.
+Default last24. month means current calendar month. Use dates for custom ranges,
+with inclusive ISO YYYY-MM-DD start and end. Otherwise return empty strings.
+watts is fan power explicitly supplied in the question, otherwise 0.
+Question: {question}"""
+    try:
+        q = Query.model_validate_json(ask_qwen(prompt, schema=Query.model_json_schema()))
+        hours = resolve(q, question)
+        if q.topic == "unsupported":
+            return "Ask about CPU temperature, cooling, fan energy, weather or upload gaps."
+        start, end = (now-timedelta(hours=hours), now) if hours else bounds(q, now)
+    except (ValidationError, ValueError, OverflowError):
+        return "I couldn't interpret that question. Check Ollama and try a specific date or period."
+    if int(end.timestamp()) <= int(start.timestamp()):
+        return "No elapsed time in that period."
+    data = report(start, end, verified=verified)
+    return explain(q, data)
+
+
+def explain(q, d):
+    header = f"{d['start']:%d %b %Y %H:%M} – {d['end']:%d %b %Y %H:%M} IST"
+    if not d["count"]:
+        return header + "\nNo uploads in this period. The cause is unknown."
+    lines = [header]
+    topic = q.topic
+    if topic in ("temperature", "summary", "trend", "cooling"):
+        lines.append(f"CPU low / average / high: {d['low']} / {d['avg']} / {d['high']} °C."
+                     if d["avg"] is not None else "No valid CPU readings.")
+    if topic == "trend":
+        lines.append("Monthly CPU averages (°C): " + ", ".join(
+            f"{m} {v}" for m,v in d["months"].items()) + ". Partial months included.")
+    if topic in ("fan", "energy", "summary", "cooling"):
+        hours = d["fan_hours"]
+        if hours is None:
+            lines.append("No valid fan readings.")
+        else:
+            lines.append(f"Estimated fan runtime {hours:.2f} h ({d['duty']}% of known samples). Missing minutes excluded.")
+            if topic == "energy":
+                watts = q.watts or _number(os.getenv("FAN_WATTS"))
+                if watts and watts > 0:
+                    lines.append(f"At {watts:g} W, estimated fan energy is {hours*watts/1000:.5f} kWh.")
+                else:
+                    lines.append("Include the fan rating in watts or set FAN_WATTS in .env.")
+    if topic in ("weather", "cooling", "summary"):
+        r = d["relationship"]
+        if r["pearson_r"] is not None:
+            lines.append(f"Outside vs CPU: r = {r['pearson_r']} across {r['paired_records']:,} pairs. "
+                         f"Fitted CPU change {r['cpu_change_per_outside_degree']:+} °C per +1°C outside.")
+        else:
+            lines.append("Insufficient variation or data for correlation.")
+        for k in (0, 1):
+            if d["fan_mean"][k] is not None:
+                lines.append(f"Fan {['off','on'][k]}: mean CPU {d['fan_mean'][k]} °C, outdoor correlation {d['fan_r'][k] if d['fan_r'][k] is not None else 'unavailable'}.")
+        lines.append("Workload and fan activation can affect these comparisons. They cannot establish cooling efficiency or causation.")
+    if topic == "system":
+        latest = d.get("latest") or {}
+        uptime = latest.get("uptime_seconds")
+        load = latest.get("cpu_load")
+        if uptime is None and load is None:
+            lines.append("CPU load and Raspberry Pi uptime are unavailable for the latest reading.")
+        else:
+            if uptime is not None:
+                seconds = int(uptime)
+                days, remainder = divmod(seconds, 86400)
+                hours, remainder = divmod(remainder, 3600)
+                minutes = remainder // 60
+                lines.append(f"Latest Raspberry Pi uptime: {days} days, {hours} hours, {minutes} minutes ({seconds:,} seconds).")
+            if load is not None:
+                lines.append(f"Latest one-minute CPU load average: {load}.")
+        lines.append("Uptime and load are from the latest uploaded reading, not a guaranteed electrical uptime measurement.")
+    if topic in ("availability", "summary"):
+        lines.append(f"{len(d['gaps'])} detected gaps, about {d['missing']} missing minutes. Power loss and device uptime cannot be confirmed from uploads.")
+        if d["gaps"]:
+            longest = max(d["gaps"], key=lambda gap: gap["minutes"])
+            lines.append(f"Longest detected gap: {longest['start']:%d %b %Y %H:%M} IST · about {longest['minutes']} min.")
+        if q.start == "temperature_change":
+            lines.append("This question concerns a temperature change. The available fields cannot identify its cause without CPU load, uptime or reboot data.")
+        if q.start == "month_gap_count":
+            by_month = {}
+            for gap in d["gaps"]:
+                key = gap["start"].strftime("%Y-%m")
+                item = by_month.setdefault(key, {"count": 0, "minutes": 0})
+                item["count"] += 1
+                item["minutes"] += gap["minutes"]
+            if by_month:
+                ranked = sorted(by_month.items(), key=lambda item: (item[1]["count"], item[1]["minutes"]), reverse=True)
+                top_month, top = ranked[0]
+                longest_month, longest = max(by_month.items(), key=lambda item: item[1]["minutes"])
+                lines.append(f"Most gap events: {top_month} ({top['count']} events, about {top['minutes']} missing minutes).")
+                lines.append(f"Most missing time: {longest_month} (about {longest['minutes']} minutes across {longest['count']} events).")
+                lines.append("By month: " + ", ".join(
+                    f"{month}: {value['count']} gaps / {value['minutes']} min"
+                    for month, value in sorted(by_month.items())))
+            else:
+                lines.append("No qualifying telemetry gaps were detected.")
+        for gap in d["gaps"][-5:]:
+            lines.append(f"{gap['start']:%d %b %H:%M} · {gap['minutes']} min")
+    lines.append(f"{d['count']:,} uploads · {d['coverage']}% of expected one-minute reports.")
+    if not d["verified"]:
+        lines.append("Sync unavailable. Cached records only, trailing gap excluded.")
+    return "\n".join(lines)

@@ -1,0 +1,9 @@
+requests
+python-dotenv
+pandas
+fastapi
+uvicorn[standard]
+ollama
+sqlalchemy
+pydantic
+pytest
