@@ -1,0 +1,15 @@
+[Unit]
+Description=WiZ local light control bridge
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=jeeva
+EnvironmentFile=/etc/wiz-control.env
+ExecStart=/usr/bin/python3 /home/jeeva/scripts/wiz_control.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

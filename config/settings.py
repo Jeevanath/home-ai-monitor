@@ -31,3 +31,4 @@ TELEMETRY_INTERVAL = 60
 # Display metadata for the monitored home. Weather notifications are based on
 # the weather values uploaded by the Raspberry Pi for this location.
 LOCATION_NAME = os.getenv("LOCATION_NAME", "Sethuvalai, Vellore")
+WIZ_RPI_URL = os.getenv("WIZ_RPI_URL", "")

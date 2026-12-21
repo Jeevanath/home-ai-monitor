@@ -47,3 +47,24 @@ tail -f /home/jeeva/fan.log
 
 The script uploads Raspberry Pi uptime in ThingSpeak field 8. An uptime reset
 after a telemetry gap is useful evidence of a Pi reboot or power interruption.
+
+## WiZ light control
+
+WiZ bulbs support local JSON commands over UDP port 38899. Reserve a fixed LAN
+IP for each bulb, copy `wiz_control.py` to `/home/jeeva/scripts/`, and create
+the environment file:
+
+```bash
+sudo cp wiz.env.example /etc/wiz-control.env
+sudoedit /etc/wiz-control.env
+sudo cp systemd/wiz-control.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now wiz-control.service
+```
+
+The Pi service listens on port 8766. Set `WIZ_RPI_URL` in the dashboard
+machine's `.env` to the Pi's Tailscale address, for example
+`http://100.x.y.z:8766`, then open `/lights` in the dashboard.
+
+The WiZ bulbs and Pi must be on the same LAN, and UDP port 38899 must not be
+blocked between them.
