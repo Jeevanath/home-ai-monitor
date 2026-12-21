@@ -58,7 +58,7 @@ def resolve(q, question):
     watts = re.search(r"\b(\d+(?:\.\d+)?)\s*(?:w|watts?)\b", text)
     q.watts = float(watts[1]) if watts else 0
     for pattern, topic in [
-        (r"power cuts?|outages?|availability|gaps?|missing|interruptions?|why|reason|dip|drop|fell|decrease", "availability"),
+        (r"power cuts?|outages?|availability|gaps?|missing|interruptions?", "availability"),
         (r"uptime|how long.*(rpi|raspberry|system).*up|cpu load|processor load|system load", "system"),
         (r"energy|electric|kwh|watt.hours", "energy"),
         (r"trend|season|monthly|over time|getting hotter", "trend"),
@@ -70,6 +70,8 @@ def resolve(q, question):
         if re.search(pattern, text):
             q.topic = topic
             break
+    if temperature_change_question and re.search(r"temperature|cpu|peak|hot|cool", text):
+        q.topic = "temperature"
     dates = re.findall(r"\b\d{4}-\d\d-\d\d\b", text)
     rolling = re.search(r"(?:last|past) (\d+) (hours?|days?|weeks?)", text)
     if dates:
@@ -148,6 +150,8 @@ def explain(q, d):
     if topic in ("temperature", "summary", "trend", "cooling"):
         lines.append(f"CPU low / average / high: {d['low']} / {d['avg']} / {d['high']} °C."
                      if d["avg"] is not None else "No valid CPU readings.")
+        if q.start == "temperature_change":
+            lines.append("The available telemetry can show the peak, but cannot prove its cause without workload, uptime or reboot context.")
     if topic == "trend":
         lines.append("Monthly CPU averages (°C): " + ", ".join(
             f"{m} {v}" for m,v in d["months"].items()) + ". Partial months included.")

@@ -65,7 +65,7 @@ def test_gap_month_answer_distinguishes_events_from_missing_time():
 def test_temperature_dip_question_uses_evidence_path():
     q = query()
     resolve(q, "Why did the CPU temperature dip last night?")
-    assert q.topic == "availability"
+    assert q.topic == "temperature"
     assert q.start == "temperature_change"
 
 
