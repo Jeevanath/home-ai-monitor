@@ -113,14 +113,30 @@ Question: {question}"""
         q = Query.model_validate_json(ask_qwen(prompt, schema=Query.model_json_schema()))
         hours = resolve(q, question)
         if q.topic == "unsupported":
-            return "Ask about CPU temperature, cooling, fan energy, weather or upload gaps."
+            return general_answer(question)
         start, end = (now-timedelta(hours=hours), now) if hours else bounds(q, now)
     except (ValidationError, ValueError, OverflowError):
-        return "I couldn't interpret that question. Check Ollama and try a specific date or period."
+        return general_answer(question)
     if int(end.timestamp()) <= int(start.timestamp()):
         return "No elapsed time in that period."
     data = report(start, end, verified=verified)
     return explain(q, data)
+
+
+def general_answer(question):
+    """Answer conversational questions without inventing telemetry."""
+    prompt = f"""You are the friendly general assistant inside Home AI Monitor.
+Answer the user's message naturally and concisely. Handle greetings, small talk,
+general explanations, and everyday questions. You do not have the home's live
+telemetry in this conversation, so never invent temperatures, fan runtime,
+power cuts, weather, or other measurements. If the user asks for home data,
+tell them to ask with a time period, for example 'What was the CPU temperature
+yesterday?' User message: {question}"""
+    reply = ask_qwen(prompt)
+    return reply.strip() if reply and reply.strip() else (
+        "I can chat generally, or answer questions about your home's temperature, "
+        "fan, energy, weather, uptime, and upload gaps."
+    )
 
 
 def explain(q, d):
