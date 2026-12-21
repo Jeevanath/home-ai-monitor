@@ -5,13 +5,15 @@ from pathlib import Path
 from threading import Lock
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ai.questions import answer
 from analytics.dashboard import IST, report
 from database.archive import connect, sync
+from config.settings import WIZ_RPI_URL
+import requests
 
 status = {"state": "syncing", "last_sync": None}
 model_lock = Lock()
@@ -49,6 +51,34 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 def home():
     return FileResponse(Path(__file__).with_name("index.html"))
 
+@app.get("/lights")
+def lights_page():
+    return FileResponse(Path(__file__).with_name("lights.html"))
+
+@app.get("/api/lights")
+def lights():
+    if not WIZ_RPI_URL:
+        raise HTTPException(503, "Set WIZ_RPI_URL in .env")
+    try:
+        response = requests.get(WIZ_RPI_URL.rstrip("/") + "/api/lights", timeout=5)
+        response.raise_for_status()
+        return response.json()
+    except requests.RequestException as exc:
+        raise HTTPException(502, f"WiZ bridge unavailable: {exc}")
+
+@app.post("/api/lights/{name}/{action}")
+def light_action(name: str, action: str):
+    if action not in {"on", "off"}:
+        raise HTTPException(400, "Unsupported light action")
+    if not WIZ_RPI_URL:
+        raise HTTPException(503, "Set WIZ_RPI_URL in .env")
+    try:
+        response = requests.post(WIZ_RPI_URL.rstrip("/") + f"/api/lights/{name}/{action}", timeout=5)
+        response.raise_for_status()
+        return response.json()
+    except requests.RequestException as exc:
+        raise HTTPException(502, f"WiZ bridge unavailable: {exc}")
+
 
 @app.get("/history")
 def history_page():
@@ -74,8 +104,14 @@ def history_data(start: str, end: str):
 def dashboard(hours: Literal["24", "168", "720", "8760"] = "24"):
     now = datetime.now(IST)
     state = status.copy()
-    return {**state, **report(now-timedelta(hours=int(hours)), now,
-                               verified=state["state"] == "synced")}
+    result = report(now-timedelta(hours=int(hours)), now,
+                    verified=state["state"] == "synced")
+    try:
+        frequency = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq").read_text().strip()
+        result["cpu_frequency_mhz"] = round(int(frequency) / 1000, 0)
+    except (FileNotFoundError, ValueError, PermissionError):
+        result["cpu_frequency_mhz"] = None
+    return {**state, **result}
 
 
 class Question(BaseModel):
