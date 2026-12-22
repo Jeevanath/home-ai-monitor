@@ -1,7 +1,17 @@
 from ollama import Client
 from config.settings import OLLAMA_HOST, OLLAMA_MODEL
+import re
 
 client = Client(host=OLLAMA_HOST, timeout=120)
+
+
+def _answer_only(text):
+    """Hide reasoning text if a model emits it despite think=False."""
+    text = text or ""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE)
+    text = re.sub(r"^.*?(?:\.\.\.done thinking\.|done thinking\.)\s*", "", text,
+                  flags=re.DOTALL | re.IGNORECASE)
+    return text.strip()
 
 
 def ask_qwen(question: str, *, schema=None) -> str:
@@ -32,7 +42,7 @@ def ask_qwen(question: str, *, schema=None) -> str:
 
         if response.done_reason == "length":
             return ""
-        return response.message.content
+        return _answer_only(response.message.content)
 
     except Exception as e:
         print(f"Ollama connection error: {e}")
