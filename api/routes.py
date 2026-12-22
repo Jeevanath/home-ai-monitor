@@ -167,6 +167,7 @@ def dashboard(hours: Literal["24", "168", "720", "8760"] = "24"):
 
 class Question(BaseModel):
     question: str = Field(min_length=2, max_length=400)
+    history: list[dict[str, str]] = Field(default_factory=list, max_length=10)
 
 
 @app.post("/api/ask")
@@ -174,6 +175,6 @@ def ask(body: Question):
     if not model_lock.acquire(blocking=False):
         return {"answer": "The model is busy. Try again shortly."}
     try:
-        return {"answer": answer(body.question, status["state"] == "synced")}
+        return {"answer": answer(body.question, status["state"] == "synced", body.history)}
     finally:
         model_lock.release()

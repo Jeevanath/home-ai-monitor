@@ -98,7 +98,13 @@ def resolve(q, question):
         q.start = "temperature_change"
 
 
-def answer(question, verified):
+def answer(question, verified, history=None):
+    history = history or []
+    context = "\n".join(f"{x.get('role', 'user')}: {x.get('content', '')[:500]}" for x in history[-6:])
+    # Do not let the classifier turn greetings or casual chat into a telemetry
+    # query just because the model selected a valid topic by default.
+    if not re.search(r"temperature|cpu|fan|power|outage|availability|gap|missing|interrupt|uptime|load|energy|electric|kwh|watt|trend|weather|outside|outdoor|cooling|efficien|hot|humidity|rain|system|month|week|yesterday|today|last\s+\d+", question.lower()):
+        return general_answer(question, context)
     now = datetime.now(IST)
     prompt = f"""Classify this Raspberry Pi archive question. Today is {now.date()} IST.
 Use weather for outdoor vs CPU relationships, cooling for fan effectiveness,
@@ -110,31 +116,34 @@ number of gaps). Do not calculate metrics; Python will calculate them exactly.
 Default last24. month means current calendar month. Use dates for custom ranges,
 with inclusive ISO YYYY-MM-DD start and end. Otherwise return empty strings.
 watts is fan power explicitly supplied in the question, otherwise 0.
-Question: {question}"""
+Recent conversation:\n{context or '(none)'}\nQuestion: {question}"""
     try:
         q = Query.model_validate_json(ask_qwen(prompt, schema=Query.model_json_schema()))
         hours = resolve(q, question)
         if q.topic == "unsupported":
-            return general_answer(question)
+            return general_answer(question, context)
         start, end = (now-timedelta(hours=hours), now) if hours else bounds(q, now)
     except (ValidationError, ValueError, OverflowError):
-        return general_answer(question)
+        return general_answer(question, context)
     if int(end.timestamp()) <= int(start.timestamp()):
         return "No elapsed time in that period."
     data = report(start, end, verified=verified)
     return explain(q, data)
 
 
-def general_answer(question):
+def general_answer(question, context=""):
     """Answer conversational questions without inventing telemetry."""
+    project_context = """Project context: Home AI Monitor is a Raspberry Pi home-monitoring dashboard. It collects one-minute ThingSpeak telemetry including CPU temperature, fan state, outdoor temperature, humidity, CPU load and uptime. The dashboard provides historical charts, upload-gap/power-cut analysis, a pattern-based next possible power-cut estimate, protected WiZ light controls, and an overhead-tank page ready for a future controller. The AI assistant can answer questions about this project's features and explain its calculations, but it cannot inspect the source code or operate devices unless the application explicitly provides that data. Do not invent current readings, credentials, IP addresses, or hardware states."""
     prompt = f"""You are the friendly general assistant inside Home AI Monitor.
 Answer the user's message naturally and concisely. Handle greetings, small talk,
-general explanations, and everyday questions. You do not have the home's live
-telemetry in this conversation, so never invent temperatures, fan runtime,
-power cuts, weather, or other measurements. If the user asks for home data,
-tell them to ask with a time period, for example 'What was the CPU temperature
-yesterday?' User message: {question}"""
-    reply = ask_qwen(prompt)
+general explanations, project questions, and everyday questions. You do not
+have the home's live telemetry in this conversation, so never invent
+temperatures, fan runtime, power cuts, weather, or other measurements. If the
+user asks for live home data, tell them to ask with a time period, for example
+'What was the CPU temperature yesterday?'
+{project_context}
+User message: {question}"""
+    reply = ask_qwen(prompt + f"\nRecent conversation:\n{context or '(none)'}",)
     return reply.strip() if reply and reply.strip() else (
         "I can chat generally, or answer questions about your home's temperature, "
         "fan, energy, weather, uptime, and upload gaps."

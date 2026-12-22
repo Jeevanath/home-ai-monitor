@@ -36,7 +36,7 @@ canvas{width:100%;height:235px;display:block}.chart-scroll{overflow-x:auto}.stat
 </div><footer class="muted">Times shown in IST · Fan runtime assumes one minute per ON sample · Coverage measures uploads, not device uptime.</footer></main>
 <script>
 const $=s=>document.querySelector(s), uptimeText=v=>{if(v==null)return 'Uptime unavailable';let d=Math.floor(v/86400),h=Math.floor(v%86400/3600);return (d?d+'d ':'')+h+'h uptime'}, fmt=(t,day=true)=>new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Kolkata',...(day?{day:'numeric',month:'short'}:{}),hour:'2-digit',minute:'2-digit'}),val=(n,u='')=>n==null?'—':n+u;
-let data,longView=new URLSearchParams(location.search).get('view')==='history',hours=longView?'8760':'24',seq=0;
+let data,longView=new URLSearchParams(location.search).get('view')==='history',hours=longView?'8760':'24',seq=0,chat=JSON.parse(sessionStorage.getItem('home-ai-chat')||'[]');
 const icons=['M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0M12 12v6','M8 19h10a4 4 0 0 0 0-8A6 6 0 0 0 6 12a3.5 3.5 0 0 0 2 7M5 3v2M1 8h2M9 5l2-2','M12 12C-4 7 14-5 12 12C17-4 29 14 12 12C28 17 10 29 12 12C7 28-5 10 12 12','M3 12h4l3-8 4 16 3-8h4'];
 function render(d){
 let t=d.latest||{},stale=!t.time||Date.now()-Date.parse(t.time)>210000;
@@ -65,6 +65,6 @@ $('#detail').textContent=fmt(p[0])+' · CPU '+val(p[1],'°C')+' · Outside '+val
 async function load(){let id=++seq;try{let res=await fetch('/api/dashboard?hours='+hours);if(!res.ok)throw Error();let d=await res.json();if(id===seq){data=d;render(d);$('#error').textContent=''}}catch{$('#error').textContent='Could not refresh the dashboard. Retrying in one minute.'}}
 document.querySelectorAll('[data-hours]').forEach(b=>b.onclick=()=>{hours=b.dataset.hours;document.querySelectorAll('[data-hours]').forEach(x=>x.setAttribute('aria-pressed',x===b));load()});
 document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>{if(!$('#send').disabled){$('textarea').value=b.textContent;$('form').requestSubmit()}});
-$('form').onsubmit=async e=>{e.preventDefault();$('#send').disabled=true;$('#answer').textContent='Thinking through your home telemetry…';try{let res=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('textarea').value})});if(!res.ok)throw Error();$('#answer').textContent=(await res.json()).answer}catch{$('#answer').textContent='Unable to get an answer. Please retry.'}finally{$('#send').disabled=false}};
+$('form').onsubmit=async e=>{e.preventDefault();let q=$('textarea').value.trim();if(!q)return;$('#send').disabled=true;$('#answer').textContent='Thinking through your home telemetry…';let prior=chat.slice(-6);chat.push({role:'user',content:q});try{let res=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,history:prior})});if(!res.ok)throw Error();let a=(await res.json()).answer;chat.push({role:'assistant',content:a});sessionStorage.setItem('home-ai-chat',JSON.stringify(chat.slice(-10)));$('#answer').textContent=a;$('textarea').value=''}catch{chat.pop();$('#answer').textContent='Unable to get an answer. Please retry.'}finally{$('#send').disabled=false}};
 window.onresize=draw;load();setInterval(load,60000)
 </script></body></html>
