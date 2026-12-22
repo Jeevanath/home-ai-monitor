@@ -21,6 +21,7 @@ canvas{width:100%;height:235px;display:block}.chart-scroll{overflow-x:auto}.stat
 <main><div class="row heading"><div><h1>Your home at a glance</h1><p id="location" class="muted">Sethuvalai, Vellore</p><p id="stamp" class="muted">Watching your home telemetry…</p></div>
 <p class="muted"><a href="/history" target="_blank" rel="noopener">Open power-cut history ↗</a></p><div class="ranges"><button data-hours="24" aria-pressed="true">24 hours</button><button data-hours="168">7 days</button><button data-hours="720">30 days</button></div></div>
 <p id="error" role="alert"></p><div class="metrics" id="metrics"></div>
+<section id="prediction" style="margin-bottom:18px"><h2>Next possible power cut</h2><p id="prediction-text" class="muted">Calculating from telemetry history…</p></section>
 <div class="grid">
 <section class="chart"><div class="row"><h2>Temperature history</h2><small>°C · IST</small></div>
 <div class="legend"><span>CPU</span><span>Outside</span></div>
@@ -41,6 +42,7 @@ function render(d){
 let t=d.latest||{},stale=!t.time||Date.now()-Date.parse(t.time)>210000;
 $('#state').textContent=d.state!=='synced'?d.state==='offline'?'Sync failed':'Syncing':stale?'Uploads delayed':'Receiving data';
 $('#state').className=!stale&&d.verified?'ok':'';
+let p=d.power_cut_prediction;$('#prediction-text').textContent=p?.available?('Estimated '+fmt(p.window_start)+'–'+fmt(p.window_end)+' · '+p.confidence+' confidence · '+p.matching_events+' similar event'+(p.matching_events===1?'':'s')):(p?.message||'Prediction unavailable');
 $('#stamp').textContent=(t.time?'Last upload '+fmt(t.time)+' IST':'No recent uploads')+' · '+d.count.toLocaleString()+' samples';
 $('#location').textContent=d.location+' · '+(t.weather||'Weather unavailable');
 $('#metrics').innerHTML=[['CPU temperature',val(t.cpu,'°C'),'Average '+val(d.avg,'°C')],['CPU load',val(t.cpu_load),'1-minute load average'],['CPU frequency',val(d.cpu_frequency_mhz,' MHz'),'Current CPU 0 frequency'],['Raspberry Pi uptime',uptimeText(t.uptime_seconds),'Field 8 · seconds converted'],['Outside',val(t.outside,'°C'),'Humidity '+val(t.humidity,'%')],['Fan runtime',val(d.fan_hours?.toFixed(1),' h'),'Last state · '+(t.fan==1?'On':t.fan===0?'Off':'Unknown')],['Coverage',val(d.coverage,'%'),d.gaps.length+' gaps']].map(([k,v,n],i)=>'<article><div class="row"><span>'+k+'</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+(icons[i]||icons[0])+'"/></svg></div><b>'+v+'</b><small>'+n+'</small></article>').join('')+'<article class="fan-status '+(t.fan===1?'on':'off')+'"><div class="row"><span>Fan status</span><span class="fan-icon">⟳</span></div><b>'+(t.fan===1?'ON':t.fan===0?'OFF':'UNKNOWN')+'</b><small>Latest telemetry reading</small></article>';

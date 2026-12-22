@@ -61,7 +61,10 @@ def report(start, end, *, verified=True):
         """, (THINGSPEAK_CHANNEL_ID, a, b))
         previous = db.execute("SELECT max(stamp) FROM feeds WHERE channel=? AND stamp<?",
                               (THINGSPEAK_CHANNEL_ID, a)).fetchone()[0]
-        return calculate(rows, a, b, previous, verified)
+        result = calculate(rows, a, b, previous, verified)
+    from analytics.powercut_prediction import predict_next_power_cut
+    result["power_cut_prediction"] = predict_next_power_cut()
+    return result
 
 
 def calculate(rows, a, b, previous, verified):
