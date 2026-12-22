@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from ai.questions import answer
 from analytics.dashboard import IST, report
 from database.archive import connect, sync
-from config.settings import LIGHTS_PASSWORD, LIGHTS_USERNAME, WIZ_RPI_URL
+from config.settings import LIGHTS_PASSWORD, LIGHTS_USERNAME, TANK_API_URL, WIZ_RPI_URL
 import secrets
 import requests
 
@@ -98,6 +98,37 @@ def light_action(name: str, action: str, pilot: LightPilot | None = None, _user:
         return response.json()
     except requests.RequestException as exc:
         raise HTTPException(502, f"WiZ bridge unavailable: {exc}")
+
+
+@app.get("/tank")
+def tank_page(_user: str = Depends(lights_login)):
+    return FileResponse(Path(__file__).with_name("tank.html"))
+
+
+@app.get("/api/tank")
+def tank_status(_user: str = Depends(lights_login)):
+    if not TANK_API_URL:
+        return {"connected": False, "percentage": None, "pump": None, "message": "Tank hardware is not connected yet."}
+    try:
+        response = requests.get(TANK_API_URL.rstrip("/") + "/api/tank", timeout=5)
+        response.raise_for_status()
+        return response.json()
+    except requests.RequestException as exc:
+        raise HTTPException(502, f"Tank controller unavailable: {exc}")
+
+
+@app.post("/api/tank/pump/{action}")
+def tank_pump(action: str, _user: str = Depends(lights_login)):
+    if action not in {"on", "off"}:
+        raise HTTPException(400, "Unsupported pump action")
+    if not TANK_API_URL:
+        raise HTTPException(503, "Tank hardware is not connected yet")
+    try:
+        response = requests.post(TANK_API_URL.rstrip("/") + f"/api/tank/pump/{action}", timeout=5)
+        response.raise_for_status()
+        return response.json()
+    except requests.RequestException as exc:
+        raise HTTPException(502, f"Tank controller unavailable: {exc}")
 
 
 @app.get("/history")
