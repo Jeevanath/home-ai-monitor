@@ -66,14 +66,22 @@ def lights():
     except requests.RequestException as exc:
         raise HTTPException(502, f"WiZ bridge unavailable: {exc}")
 
+class LightPilot(BaseModel):
+    dimming: int | None = Field(default=None, ge=10, le=100)
+    r: int | None = Field(default=None, ge=0, le=255)
+    g: int | None = Field(default=None, ge=0, le=255)
+    b: int | None = Field(default=None, ge=0, le=255)
+    temp: int | None = Field(default=None, ge=2200, le=6500)
+
+
 @app.post("/api/lights/{name}/{action}")
-def light_action(name: str, action: str):
-    if action not in {"on", "off"}:
+def light_action(name: str, action: str, pilot: LightPilot | None = None):
+    if action not in {"on", "off", "pilot"}:
         raise HTTPException(400, "Unsupported light action")
     if not WIZ_RPI_URL:
         raise HTTPException(503, "Set WIZ_RPI_URL in .env")
     try:
-        response = requests.post(WIZ_RPI_URL.rstrip("/") + f"/api/lights/{name}/{action}", timeout=5)
+        response = requests.post(WIZ_RPI_URL.rstrip("/") + f"/api/lights/{name}/{action}", json=pilot.model_dump(exclude_none=True) if action == "pilot" and pilot else {}, timeout=5)
         response.raise_for_status()
         return response.json()
     except requests.RequestException as exc:
