@@ -32,3 +32,5 @@ TELEMETRY_INTERVAL = 60
 # the weather values uploaded by the Raspberry Pi for this location.
 LOCATION_NAME = os.getenv("LOCATION_NAME", "Sethuvalai, Vellore")
 WIZ_RPI_URL = os.getenv("WIZ_RPI_URL", "")
+LIGHTS_USERNAME = os.getenv("LIGHTS_USERNAME", "")
+LIGHTS_PASSWORD = os.getenv("LIGHTS_PASSWORD", "")

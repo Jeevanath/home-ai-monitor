@@ -5,14 +5,16 @@ from pathlib import Path
 from threading import Lock
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from ai.questions import answer
 from analytics.dashboard import IST, report
 from database.archive import connect, sync
-from config.settings import WIZ_RPI_URL
+from config.settings import LIGHTS_PASSWORD, LIGHTS_USERNAME, WIZ_RPI_URL
+import secrets
 import requests
 
 status = {"state": "syncing", "last_sync": None}
@@ -45,6 +47,16 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+basic_auth = HTTPBasic()
+
+
+def lights_login(credentials: HTTPBasicCredentials = Depends(basic_auth)):
+    valid = (LIGHTS_USERNAME and LIGHTS_PASSWORD and
+             secrets.compare_digest(credentials.username, LIGHTS_USERNAME) and
+             secrets.compare_digest(credentials.password, LIGHTS_PASSWORD))
+    if not valid:
+        raise HTTPException(status_code=401, detail="Invalid lights login", headers={"WWW-Authenticate": "Basic"})
+    return credentials.username
 
 
 @app.get("/")
@@ -52,11 +64,11 @@ def home():
     return FileResponse(Path(__file__).with_name("index.html"))
 
 @app.get("/lights")
-def lights_page():
+def lights_page(_user: str = Depends(lights_login)):
     return FileResponse(Path(__file__).with_name("lights.html"))
 
 @app.get("/api/lights")
-def lights():
+def lights(_user: str = Depends(lights_login)):
     if not WIZ_RPI_URL:
         raise HTTPException(503, "Set WIZ_RPI_URL in .env")
     try:
@@ -75,7 +87,7 @@ class LightPilot(BaseModel):
 
 
 @app.post("/api/lights/{name}/{action}")
-def light_action(name: str, action: str, pilot: LightPilot | None = None):
+def light_action(name: str, action: str, pilot: LightPilot | None = None, _user: str = Depends(lights_login)):
     if action not in {"on", "off", "pilot"}:
         raise HTTPException(400, "Unsupported light action")
     if not WIZ_RPI_URL:
