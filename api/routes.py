@@ -59,6 +59,10 @@ def app_login(credentials: HTTPBasicCredentials = Depends(basic_auth)):
     return credentials.username
 
 
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None,
+              dependencies=[Depends(app_login)])
+
+
 @app.get("/api/me")
 def current_user(user: str = Depends(app_login)):
     return {"username": user, "role": "admin" if secrets.compare_digest(user, ADMIN_USERNAME) else "tester"}
@@ -69,10 +73,6 @@ def admin_login(credentials: HTTPBasicCredentials = Depends(basic_auth)):
             secrets.compare_digest(credentials.password, ADMIN_PASSWORD)):
         raise HTTPException(status_code=403, detail="Administrator access required")
     return credentials.username
-
-
-app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None,
-              dependencies=[Depends(app_login)])
 
 
 def lights_login(credentials: HTTPBasicCredentials = Depends(basic_auth)):
