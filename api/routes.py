@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from ai.questions import answer
 from analytics.dashboard import IST, report
 from database.archive import connect, sync
-from config.settings import LIGHTS_PASSWORD, LIGHTS_USERNAME, TANK_API_URL, WIZ_RPI_URL
+from config.settings import ADMIN_PASSWORD, ADMIN_USERNAME, TESTER_PASSWORD, TESTER_USERNAME, TANK_API_URL, WIZ_RPI_URL
 import secrets
 import requests
 import json
@@ -48,17 +48,30 @@ async def lifespan(app):
         task.cancel()
 
 
-app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 basic_auth = HTTPBasic()
 
 
-def lights_login(credentials: HTTPBasicCredentials = Depends(basic_auth)):
-    valid = (LIGHTS_USERNAME and LIGHTS_PASSWORD and
-             secrets.compare_digest(credentials.username, LIGHTS_USERNAME) and
-             secrets.compare_digest(credentials.password, LIGHTS_PASSWORD))
+def app_login(credentials: HTTPBasicCredentials = Depends(basic_auth)):
+    valid = ((secrets.compare_digest(credentials.username, ADMIN_USERNAME) and secrets.compare_digest(credentials.password, ADMIN_PASSWORD)) or
+             (secrets.compare_digest(credentials.username, TESTER_USERNAME) and secrets.compare_digest(credentials.password, TESTER_PASSWORD)))
     if not valid:
-        raise HTTPException(status_code=401, detail="Invalid lights login", headers={"WWW-Authenticate": "Basic"})
+        raise HTTPException(status_code=401, detail="Invalid login", headers={"WWW-Authenticate": "Basic"})
     return credentials.username
+
+
+def admin_login(credentials: HTTPBasicCredentials = Depends(basic_auth)):
+    if not (secrets.compare_digest(credentials.username, ADMIN_USERNAME) and
+            secrets.compare_digest(credentials.password, ADMIN_PASSWORD)):
+        raise HTTPException(status_code=403, detail="Administrator access required")
+    return credentials.username
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None,
+              dependencies=[Depends(app_login)])
+
+
+def lights_login(credentials: HTTPBasicCredentials = Depends(basic_auth)):
+    return admin_login(credentials)
 
 
 class ChatReport(BaseModel):

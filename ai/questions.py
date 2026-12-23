@@ -101,6 +101,8 @@ def resolve(q, question):
 def answer(question, verified, history=None):
     history = history or []
     context = "\n".join(f"{x.get('role', 'user')}: {x.get('content', '')[:500]}" for x in history[-6:])
+    if re.fullmatch(r"(?:hi|hello|hey|good morning|good afternoon|good evening)[!. ]*", question.strip(), re.IGNORECASE):
+        return "Hello! I’m your Home AI Monitor assistant. How can I help you today?"
     # Do not let the classifier turn greetings or casual chat into a telemetry
     # query just because the model selected a valid topic by default.
     if not re.search(r"temperature|cpu|fan|power|outage|availability|gap|missing|interrupt|uptime|load|energy|electric|kwh|watt|trend|weather|outside|outdoor|cooling|efficien|hot|humidity|rain|system|month|week|yesterday|today|last\s+\d+", question.lower()):

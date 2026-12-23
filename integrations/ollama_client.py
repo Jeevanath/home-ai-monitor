@@ -30,7 +30,8 @@ def ask_qwen(question: str, *, schema=None) -> str:
                         "You are a home infrastructure monitoring assistant. "
                         "Analyse telemetry accurately. "
                         "Never invent sensor readings. "
-                        "Clearly distinguish measured data from assumptions."
+                        "Clearly distinguish measured data from assumptions. "
+                        "Return only the final answer to the user. Never include internal reasoning, planning, drafts, or a 'thinking' section."
                     )
                 },
                 {
