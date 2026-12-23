@@ -59,6 +59,11 @@ def app_login(credentials: HTTPBasicCredentials = Depends(basic_auth)):
     return credentials.username
 
 
+@app.get("/api/me")
+def current_user(user: str = Depends(app_login)):
+    return {"username": user, "role": "admin" if secrets.compare_digest(user, ADMIN_USERNAME) else "tester"}
+
+
 def admin_login(credentials: HTTPBasicCredentials = Depends(basic_auth)):
     if not (secrets.compare_digest(credentials.username, ADMIN_USERNAME) and
             secrets.compare_digest(credentials.password, ADMIN_PASSWORD)):
