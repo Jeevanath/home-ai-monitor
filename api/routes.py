@@ -16,6 +16,8 @@ from database.archive import connect, sync
 from config.settings import LIGHTS_PASSWORD, LIGHTS_USERNAME, TANK_API_URL, WIZ_RPI_URL
 import secrets
 import requests
+import json
+import uuid
 
 status = {"state": "syncing", "last_sync": None}
 model_lock = Lock()
@@ -57,6 +59,61 @@ def lights_login(credentials: HTTPBasicCredentials = Depends(basic_auth)):
     if not valid:
         raise HTTPException(status_code=401, detail="Invalid lights login", headers={"WWW-Authenticate": "Basic"})
     return credentials.username
+
+
+class ChatReport(BaseModel):
+    created_at: str
+    page: str = ""
+    conversation: list[dict[str, str]] = Field(default_factory=list, max_length=50)
+
+
+@app.post("/api/chat-reports")
+def save_chat_report(report: ChatReport):
+    folder = Path("data/chat_reports")
+    folder.mkdir(parents=True, exist_ok=True)
+    report_id = uuid.uuid4().hex[:12]
+    (folder / f"{report_id}.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    return {"id": report_id, "message": "Conversation report submitted."}
+
+
+@app.get("/chat-reports")
+def chat_reports_page(_user: str = Depends(lights_login)):
+    reports = []
+    folder = Path("data/chat_reports")
+    if folder.exists():
+        for path in sorted(folder.glob("*.json"), reverse=True):
+            try:
+                item = json.loads(path.read_text(encoding="utf-8"))
+                reports.append({"id": path.stem, "created_at": item.get("created_at"),
+                                "messages": len(item.get("conversation", []))})
+            except (OSError, ValueError):
+                continue
+    return FileResponse(Path(__file__).with_name("reports.html"))
+
+
+@app.get("/api/chat-reports")
+def chat_reports(_user: str = Depends(lights_login)):
+    folder = Path("data/chat_reports")
+    result = []
+    for path in sorted(folder.glob("*.json"), reverse=True) if folder.exists() else []:
+        try:
+            item = json.loads(path.read_text(encoding="utf-8"))
+            result.append({"id": path.stem, "created_at": item.get("created_at"),
+                          "messages": len(item.get("conversation", []))})
+        except (OSError, ValueError):
+            continue
+    return {"reports": result}
+
+
+@app.get("/api/chat-reports/{report_id}")
+def chat_report(report_id: str, _user: str = Depends(lights_login)):
+    path = Path("data/chat_reports") / f"{report_id}.json"
+    if not path.is_file() or path.name != f"{report_id}.json":
+        raise HTTPException(404, "Report not found")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise HTTPException(404, "Report not found")
 
 
 @app.get("/")
