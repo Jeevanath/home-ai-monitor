@@ -18,6 +18,7 @@ import secrets
 import requests
 import json
 import uuid
+import shutil
 
 status = {"state": "syncing", "last_sync": None}
 model_lock = Lock()
@@ -237,6 +238,22 @@ def dashboard(hours: Literal["24", "168", "720", "8760"] = "24"):
         result["cpu_frequency_mhz"] = round(int(frequency) / 1000, 0)
     except (FileNotFoundError, ValueError, PermissionError):
         result["cpu_frequency_mhz"] = None
+    try:
+        memory = {line.split(':', 1)[0]: int(line.split()[1]) for line in Path('/proc/meminfo').read_text().splitlines() if ':' in line}
+        total = memory['MemTotal']
+        available = memory['MemAvailable']
+        result['ram_used_percent'] = round((total - available) * 100 / total, 1)
+        result['ram_total_mb'] = round(total / 1024)
+        result['ram_used_mb'] = round((total - available) / 1024)
+    except (FileNotFoundError, KeyError, ValueError):
+        result['ram_used_percent'] = result['ram_total_mb'] = result['ram_used_mb'] = None
+    try:
+        disk = shutil.disk_usage('/')
+        result['disk_used_percent'] = round(disk.used * 100 / disk.total, 1)
+        result['disk_total_gb'] = round(disk.total / 1024**3, 1)
+        result['disk_used_gb'] = round(disk.used / 1024**3, 1)
+    except OSError:
+        result['disk_used_percent'] = result['disk_total_gb'] = result['disk_used_gb'] = None
     return {**state, **result}
 
 
