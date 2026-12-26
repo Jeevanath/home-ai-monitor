@@ -13,15 +13,49 @@ from pydantic import BaseModel, Field
 from ai.questions import answer
 from analytics.dashboard import IST, report
 from database.archive import connect, sync
-from config.settings import ADMIN_PASSWORD, ADMIN_USERNAME, TESTER_PASSWORD, TESTER_USERNAME, TANK_API_URL, WIZ_RPI_URL
+from config.settings import (ADMIN_PASSWORD, ADMIN_USERNAME, TESTER_PASSWORD, TESTER_USERNAME,
+                             TANK_API_URL, WIZ_RPI_URL, JELLYFIN_URL, JELLYFIN_API_KEY,
+                             JELLYFIN_CONTAINER_NAME, MONITORED_STORAGE_PATHS)
 import secrets
 import requests
 import json
 import uuid
 import shutil
+import subprocess
 
 status = {"state": "syncing", "last_sync": None}
 model_lock = Lock()
+
+
+def service_status():
+    result = {"jellyfin": {"configured": bool(JELLYFIN_URL), "http": "not_configured", "container": "not_configured"}}
+    if JELLYFIN_URL:
+        try:
+            headers = {"X-Emby-Token": JELLYFIN_API_KEY} if JELLYFIN_API_KEY else {}
+            response = requests.get(JELLYFIN_URL.rstrip("/") + "/health", headers=headers, timeout=3)
+            result["jellyfin"]["http"] = "healthy" if response.ok else f"http_{response.status_code}"
+        except requests.RequestException:
+            result["jellyfin"]["http"] = "unreachable"
+    try:
+        inspected = subprocess.run(["docker", "inspect", "--format", "{{.State.Status}}", JELLYFIN_CONTAINER_NAME],
+                                   capture_output=True, text=True, timeout=3, check=False)
+        result["jellyfin"]["container"] = inspected.stdout.strip() or "not_found"
+    except (OSError, subprocess.TimeoutExpired):
+        result["jellyfin"]["container"] = "unavailable"
+    return result
+
+
+def storage_status():
+    items = []
+    for path in MONITORED_STORAGE_PATHS:
+        try:
+            disk = shutil.disk_usage(path)
+            items.append({"path": path, "mounted": True, "used_percent": round(disk.used * 100 / disk.total, 1),
+                          "total_gb": round(disk.total / 1024**3, 1), "used_gb": round(disk.used / 1024**3, 1),
+                          "free_gb": round(disk.free / 1024**3, 1)})
+        except OSError:
+            items.append({"path": path, "mounted": False})
+    return items
 
 
 def refresh():
@@ -247,13 +281,13 @@ def dashboard(hours: Literal["24", "168", "720", "8760"] = "24"):
         result['ram_used_mb'] = round((total - available) / 1024)
     except (FileNotFoundError, KeyError, ValueError):
         result['ram_used_percent'] = result['ram_total_mb'] = result['ram_used_mb'] = None
-    try:
-        disk = shutil.disk_usage('/')
-        result['disk_used_percent'] = round(disk.used * 100 / disk.total, 1)
-        result['disk_total_gb'] = round(disk.total / 1024**3, 1)
-        result['disk_used_gb'] = round(disk.used / 1024**3, 1)
-    except OSError:
-        result['disk_used_percent'] = result['disk_total_gb'] = result['disk_used_gb'] = None
+    storage = storage_status()
+    primary = storage[0] if storage else {}
+    result['storage'] = storage
+    result['disk_used_percent'] = primary.get('used_percent')
+    result['disk_total_gb'] = primary.get('total_gb')
+    result['disk_used_gb'] = primary.get('used_gb')
+    result['services'] = service_status()
     return {**state, **result}
 
 
