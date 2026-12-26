@@ -1,5 +1,22 @@
 # Raspberry Pi telemetry monitor
 
+## Pi health check
+
+Install the read-only health utility:
+
+```bash
+sudo install -m 755 pi-health.sh /usr/local/bin/health-check
+```
+
+Run it anytime with:
+
+```bash
+health-check
+```
+
+It checks internet/DNS, gateway, CPU temperature, memory, root and attached
+storage, USB devices, camera devices, Docker/Jellyfin, and selected services.
+
 `new_telemetry.sh` runs on the remote Raspberry Pi. It controls the fan, reads
 CPU temperature/load/uptime, refreshes weather data, and uploads one telemetry
 record per minute to ThingSpeak.
