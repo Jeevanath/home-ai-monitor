@@ -158,6 +158,30 @@ def chat_reports(_user: str = Depends(lights_login)):
     return {"reports": result}
 
 
+@app.get("/api/chat-reports/export")
+def export_reports(_user: str = Depends(admin_login)):
+    from fastapi.responses import JSONResponse
+    reports = []
+    for path in sorted(Path("data/chat_reports").glob("*.json")):
+        try:
+            reports.append({"id": path.stem, "report": json.loads(path.read_text(encoding="utf-8"))})
+        except (OSError, ValueError):
+            raise HTTPException(500, "Could not read all reports. Export cancelled.")
+    return JSONResponse({"reports": reports}, headers={"Content-Disposition": 'attachment; filename="conversation-reports.json"', "Cache-Control": "no-store"})
+
+
+@app.delete("/api/chat-reports")
+def delete_reports(_user: str = Depends(admin_login)):
+    deleted = 0
+    for path in Path("data/chat_reports").glob("*.json"):
+        try:
+            path.unlink()
+            deleted += 1
+        except OSError:
+            raise HTTPException(500, f"Deleted {deleted} reports; failed to delete remaining reports.")
+    return {"deleted": deleted}
+
+
 @app.get("/api/chat-reports/{report_id}")
 def chat_report(report_id: str, _user: str = Depends(lights_login)):
     path = Path("data/chat_reports") / f"{report_id}.json"
