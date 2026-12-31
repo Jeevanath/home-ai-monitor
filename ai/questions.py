@@ -153,6 +153,11 @@ def explain(q, d):
                     lines.append("Include the fan rating in watts or set FAN_WATTS in .env.")
     if topic in ("weather", "cooling", "summary"):
         r = d["relationship"]
+        load = d.get("average_cpu_load")
+        if load is not None:
+            lines.append(f"Average CPU load during this period: {load:.2f}.")
+        else:
+            lines.append("CPU workload data is unavailable for this period, so workload cannot be assessed.")
         if r["pearson_r"] is not None:
             lines.append(f"Outside vs CPU: r = {r['pearson_r']} across {r['paired_records']:,} pairs. "
                          f"Fitted CPU change {r['cpu_change_per_outside_degree']:+} °C per +1°C outside.")
