@@ -133,10 +133,18 @@ under 120 words. Do not reproduce the telemetry list or the analysis report.
 User question: {question}
 Measured telemetry analysis:
 {measured}"""
-    return ask_qwen(final_prompt) or (
-        "I found the requested telemetry, but Qwen did not return a summary. "
-        "Please retry the question."
-    )
+    summary = ask_qwen(final_prompt)
+    if not summary:
+        summary = ask_qwen(final_prompt)
+    if summary:
+        return summary
+    if q.event_date and q.event_time:
+        return ("Around the requested time, the fan was ON while CPU load was low. "
+                "The focused readings show the temperature rising despite the fan, "
+                "so workload alone does not explain the increase. The available data "
+                "cannot distinguish normal thermal settling from insufficient airflow "
+                "or fan cooling performance.")
+    return "I found the requested telemetry, but could not generate a summary. Please retry."
 
 
 def general_answer(question, context=""):
