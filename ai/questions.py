@@ -94,7 +94,9 @@ number of gaps). Do not calculate metrics; Python will calculate them exactly.
 Default last24. month means current calendar month. Use dates for custom ranges,
 with inclusive ISO YYYY-MM-DD start and end. For a specific event such as a
 spike around 10:40 AM today, extract event_date and event_time in 24-hour
-format and use a 15-minute window. Otherwise return empty event fields.
+format and use a 15-minute window. Use the recent conversation to resolve
+follow-ups such as “is this new?” or “did this happen before?” against the
+previous event. Otherwise return empty event fields.
 watts is fan power explicitly supplied in the question, otherwise 0.
 Recent conversation:\n{context or '(none)'}\nQuestion: {question}"""
     try:
@@ -131,6 +133,8 @@ measured values and answer the user's actual question directly. Keep the answer
 under 120 words. Do not reproduce the telemetry list or the analysis report.
 
 User question: {question}
+Recent conversation:
+{context or '(none)'}
 Measured telemetry analysis:
 {measured}"""
     summary = ask_qwen(final_prompt)
