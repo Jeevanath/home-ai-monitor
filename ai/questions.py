@@ -50,7 +50,10 @@ def bounds(q, now):
 def resolve(q, question):
     """Give explicit time ranges and units precedence over model guesses."""
     text = question.lower()
-    temperature_change_question = bool(re.search(r"why|reason|dip|drop|fell|decrease", text))
+    temperature_change_question = bool(re.search(
+        r"why|reason|dip|drop|fell|decrease|spike|spiked|peak|rose|increase|high",
+        text,
+    ))
     month_gap_question = bool(re.search(
         r"which month|what month|month.*(most|highest|maximum).*\b(power cuts?|outages?|gaps?|interruptions?)\b",
         text,
@@ -70,7 +73,7 @@ def resolve(q, question):
         if re.search(pattern, text):
             q.topic = topic
             break
-    if temperature_change_question and re.search(r"temperature|cpu|peak|hot|cool", text):
+    if temperature_change_question and re.search(r"temperature|\btemp\b|cpu|peak|spike|hot|cool", text):
         q.topic = "temperature"
     dates = re.findall(r"\b\d{4}-\d\d-\d\d\b", text)
     rolling = re.search(r"(?:last|past) (\d+) (hours?|days?|weeks?)", text)
