@@ -56,7 +56,8 @@ def report(start, end, *, verified=True):
             SELECT stamp, json_extract(payload,'$.field1'), json_extract(payload,'$.field2'),
                    json_extract(payload,'$.field3'), json_extract(payload,'$.field4'),
                    json_extract(payload,'$.field5'), json_extract(payload,'$.field6'),
-                   json_extract(payload,'$.field7'), json_extract(payload,'$.field8')
+                   json_extract(payload,'$.field7'), json_extract(payload,'$.field8'),
+                   json_extract(payload,'$.field9')
             FROM feeds WHERE channel=? AND stamp>=? AND stamp<? ORDER BY stamp, entry_id
         """, (THINGSPEAK_CHANNEL_ID, a, b))
         previous = db.execute("SELECT max(stamp) FROM feeds WHERE channel=? AND stamp<?",
@@ -75,7 +76,7 @@ def calculate(rows, a, b, previous, verified):
     count = on = known = 0
     interval = TELEMETRY_INTERVAL
     width = max(interval, (b-a)/160)
-    buckets = defaultdict(lambda: [[], [], [], [], [], []])
+    buckets = defaultdict(lambda: [[], [], [], [], [], [], []])
 
     def gap(stop, trailing=False):
         if previous is None:
@@ -94,6 +95,7 @@ def calculate(rows, a, b, previous, verified):
         weather = row[6] if len(row) > 6 else None
         cpu_load = row[7] if len(row) > 7 else None
         uptime_seconds = row[8] if len(row) > 8 else None
+        ram_used_percent = row[9] if len(row) > 9 else None
         gap(stamp)
         previous = stamp
         count += 1
@@ -101,7 +103,8 @@ def calculate(rows, a, b, previous, verified):
         latest = dict(time=local(stamp), cpu=temp, fan=fan, outside=outside,
                       humidity=_number(humidity), feels_like=_number(feels_like),
                       weather=weather, cpu_load=_number(cpu_load),
-                      uptime_seconds=_number(uptime_seconds))
+                      uptime_seconds=_number(uptime_seconds),
+                      ram_used_percent=_number(ram_used_percent))
         if _number(cpu_load) is not None:
             loads.append(_number(cpu_load))
         if fan in (0, 1):
@@ -115,12 +118,15 @@ def calculate(rows, a, b, previous, verified):
         load_value = _number(cpu_load)
         humidity_value = _number(humidity)
         uptime_value = _number(uptime_seconds)
+        ram_value = _number(ram_used_percent)
         if load_value is not None:
             bucket[3].append(load_value)
         if humidity_value is not None:
             bucket[4].append(humidity_value)
         if uptime_value is not None:
             bucket[5].append(uptime_value)
+        if ram_value is not None:
+            bucket[6].append(ram_value)
         if temp is not None:
             cpu.append(temp)
             months[local(stamp).strftime("%Y-%m")].append(temp)
@@ -131,10 +137,10 @@ def calculate(rows, a, b, previous, verified):
                     by_fan[fan].append((outside, temp))
     if verified:
         gap(b, True)
-    for index, (temps, weather, fan_states, loads, humidities, uptimes) in buckets.items():
+    for index, (temps, weather, fan_states, loads, humidities, uptimes, ram) in buckets.items():
         points.append([local(a+index*width), average(temps), average(weather),
                        average(fan_states), average(loads), average(humidities),
-                       average(uptimes)])
+                       average(uptimes), average(ram)])
     return dict(start=local(a), end=local(b), latest=latest, count=count,
                 low=min(cpu, default=None), high=max(cpu, default=None), avg=average(cpu),
                 fan_hours=round(on*interval/3600, 3) if known else None,

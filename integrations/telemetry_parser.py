@@ -21,5 +21,6 @@ def parse_telemetry(feed):
         "feels_like": _number(feed.get("field5")),
         "weather": feed.get("field6")
         ,"cpu_load": _number(feed.get("field7")),
-        "uptime_seconds": _number(feed.get("field8"))
+        "uptime_seconds": _number(feed.get("field8")),
+        "ram_used_percent": _number(feed.get("field9"))
     }

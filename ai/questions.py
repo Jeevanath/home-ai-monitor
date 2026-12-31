@@ -121,7 +121,7 @@ Recent conversation:\n{context or '(none)'}\nQuestion: {question}"""
             for point in event_data.get("points", []):
                 measured += (f"{point[0]} CPU={point[1]}°C outside={point[2]}°C "
                              f"fan={point[3]} load={point[4]} humidity={point[5]}% "
-                             f"uptime={point[6]}s\n")
+                             f"uptime={point[6]}s ram_used={point[7]}%\n")
         except ValueError:
             measured += "\nThe requested event time could not be parsed.\n"
     final_prompt = f"""Answer the user's question using only the measured telemetry below.

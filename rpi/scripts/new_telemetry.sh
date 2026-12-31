@@ -157,6 +157,7 @@ while true; do
 
     CPU_LOAD="$(awk '{print $1}' /proc/loadavg 2>/dev/null || echo "")"
     UPTIME_SECONDS="$(cut -d. -f1 /proc/uptime 2>/dev/null || echo "")"
+    RAM_USED_PERCENT="$(free | awk '/Mem:/ {printf "%.1f", ($3/$2)*100}' 2>/dev/null || echo "")"
 
     UPDATE_RESPONSE="$(curl --fail --silent --show-error --max-time 15 --get \
         "https://api.thingspeak.com/update" \
@@ -168,7 +169,8 @@ while true; do
         --data-urlencode "field5=${WEATHER_FEELS_LIKE}" \
         --data-urlencode "field6=${WEATHER_CONDITION}" \
         --data-urlencode "field7=${CPU_LOAD}" \
-        --data-urlencode "field8=${UPTIME_SECONDS}")"
+        --data-urlencode "field8=${UPTIME_SECONDS}" \
+        --data-urlencode "field9=${RAM_USED_PERCENT}")"
 
     if [ $? -ne 0 ] || [ -z "$UPDATE_RESPONSE" ] || [ "$UPDATE_RESPONSE" = "0" ]; then
         log_message "ThingSpeak upload failed"
