@@ -119,7 +119,9 @@ Recent conversation:\n{context or '(none)'}\nQuestion: {question}"""
             event_data = report(event_start, event_end, verified=verified)
             measured += "\nFocused readings around the requested event:\n"
             for point in event_data.get("points", []):
-                measured += f"{point[0]} CPU={point[1]}°C outside={point[2]}°C fan={point[3]}\n"
+                measured += (f"{point[0]} CPU={point[1]}°C outside={point[2]}°C "
+                             f"fan={point[3]} load={point[4]} humidity={point[5]}% "
+                             f"uptime={point[6]}s\n")
         except ValueError:
             measured += "\nThe requested event time could not be parsed.\n"
     final_prompt = f"""Answer the user's question using only the measured telemetry below.

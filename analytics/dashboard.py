@@ -75,7 +75,7 @@ def calculate(rows, a, b, previous, verified):
     count = on = known = 0
     interval = TELEMETRY_INTERVAL
     width = max(interval, (b-a)/160)
-    buckets = defaultdict(lambda: [[], [], []])
+    buckets = defaultdict(lambda: [[], [], [], [], [], []])
 
     def gap(stop, trailing=False):
         if previous is None:
@@ -112,6 +112,15 @@ def calculate(rows, a, b, previous, verified):
             bucket[2].append(fan)
         if outside is not None:
             bucket[1].append(outside)
+        load_value = _number(cpu_load)
+        humidity_value = _number(humidity)
+        uptime_value = _number(uptime_seconds)
+        if load_value is not None:
+            bucket[3].append(load_value)
+        if humidity_value is not None:
+            bucket[4].append(humidity_value)
+        if uptime_value is not None:
+            bucket[5].append(uptime_value)
         if temp is not None:
             cpu.append(temp)
             months[local(stamp).strftime("%Y-%m")].append(temp)
@@ -122,8 +131,10 @@ def calculate(rows, a, b, previous, verified):
                     by_fan[fan].append((outside, temp))
     if verified:
         gap(b, True)
-    for index, (temps, weather, fan_states) in buckets.items():
-        points.append([local(a+index*width), average(temps), average(weather), average(fan_states)])
+    for index, (temps, weather, fan_states, loads, humidities, uptimes) in buckets.items():
+        points.append([local(a+index*width), average(temps), average(weather),
+                       average(fan_states), average(loads), average(humidities),
+                       average(uptimes)])
     return dict(start=local(a), end=local(b), latest=latest, count=count,
                 low=min(cpu, default=None), high=max(cpu, default=None), avg=average(cpu),
                 fan_hours=round(on*interval/3600, 3) if known else None,
