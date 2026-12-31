@@ -126,13 +126,17 @@ Recent conversation:\n{context or '(none)'}\nQuestion: {question}"""
             measured += "\nThe requested event time could not be parsed.\n"
     final_prompt = f"""Answer the user's question using only the measured telemetry below.
 Do not invent readings or causes. Explain correlations as evidence, not proof.
-If the data is insufficient, say so clearly. Include the relevant measured
-values and answer the user's actual question directly.
+If the data is insufficient, say so clearly. Include only the 3–5 most relevant
+measured values and answer the user's actual question directly. Keep the answer
+under 120 words. Do not reproduce the telemetry list or the analysis report.
 
 User question: {question}
 Measured telemetry analysis:
 {measured}"""
-    return ask_qwen(final_prompt) or measured
+    return ask_qwen(final_prompt) or (
+        "I found the requested telemetry, but Qwen did not return a summary. "
+        "Please retry the question."
+    )
 
 
 def general_answer(question, context=""):
