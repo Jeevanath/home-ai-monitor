@@ -75,7 +75,7 @@ def calculate(rows, a, b, previous, verified):
     count = on = known = 0
     interval = TELEMETRY_INTERVAL
     width = max(interval, (b-a)/160)
-    buckets = defaultdict(lambda: [[], []])
+    buckets = defaultdict(lambda: [[], [], []])
 
     def gap(stop, trailing=False):
         if previous is None:
@@ -108,6 +108,8 @@ def calculate(rows, a, b, previous, verified):
             known += 1
             on += int(fan)
         bucket = buckets[int((stamp-a)/width)]
+        if fan in (0, 1):
+            bucket[2].append(fan)
         if outside is not None:
             bucket[1].append(outside)
         if temp is not None:
@@ -120,8 +122,8 @@ def calculate(rows, a, b, previous, verified):
                     by_fan[fan].append((outside, temp))
     if verified:
         gap(b, True)
-    for index, (temps, weather) in buckets.items():
-        points.append([local(a+index*width), average(temps), average(weather)])
+    for index, (temps, weather, fan_states) in buckets.items():
+        points.append([local(a+index*width), average(temps), average(weather), average(fan_states)])
     return dict(start=local(a), end=local(b), latest=latest, count=count,
                 low=min(cpu, default=None), high=max(cpu, default=None), avg=average(cpu),
                 fan_hours=round(on*interval/3600, 3) if known else None,

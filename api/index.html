@@ -24,7 +24,7 @@ canvas{width:100%;height:235px;display:block}.chart-scroll{overflow-x:auto}.stat
 <section id="prediction" style="margin-bottom:18px"><h2>Next possible power cut</h2><p id="prediction-text" class="muted">Calculating from telemetry history…</p></section>
 <div class="grid">
 <section class="chart"><div class="row"><h2>Temperature history</h2><small>°C · IST</small></div>
-<div class="legend"><span>CPU</span><span>Outside</span></div>
+<div class="legend"><span>CPU</span><span>Outside</span><span>Fan ON</span></div>
 <div class="chart-scroll"><canvas id="plot" role="img" aria-label="Average CPU and outdoor temperature over time"></canvas></div>
 <small id="detail">Move across the chart to inspect readings</small><div class="statline" id="stats"></div></section>
 <section class="ask"><h2><svg width="24" height="24" viewBox="0 0 24 24" fill="#08766d"><path d="M10 2Q11 11 20 12Q11 13 10 22Q9 13 0 12Q9 11 10 2M19 0Q19 5 24 5Q19 5 19 10Q19 5 14 5Q19 5 19 0"/></svg>Ask your monitor</h2>
@@ -64,10 +64,10 @@ let a=Date.parse(data.start),b=Date.parse(data.end),x=t=>32+(Date.parse(t)-a)/(b
 ctx.font='12px system-ui';ctx.fillStyle='#afc3d2';ctx.strokeStyle='#304658';
 for(let i=0;i<=4;i++){let v=i*top/4;ctx.fillText(v,1,y(v)+4);ctx.beginPath();ctx.moveTo(32,y(v));ctx.lineTo(w-12,y(v));ctx.stroke()}
 for(let i=0;i<=4;i++){let t=new Date(a+(b-a)*i/4);ctx.textAlign=i===4?'right':i===0?'left':'center';ctx.fillText(hours==='24'?fmt(t,false):fmt(t).split(',')[0],32+i*(w-46)/4,h-6)}
-for(let k of [1,2]){ctx.strokeStyle=k===1?'#ffab70':'#50ceb8';ctx.lineWidth=2.3;ctx.lineJoin='round';ctx.beginPath();let last=0;for(let p of data.points){let t=Date.parse(p[0]);if(p[k]==null){last=0;continue}ctx[t-last>data.width*1500?'moveTo':'lineTo'](x(p[0]),y(p[k]));last=t}ctx.stroke()}}
+for(let k of [1,2]){ctx.strokeStyle=k===1?'#ffab70':'#50ceb8';ctx.lineWidth=2.3;ctx.lineJoin='round';ctx.beginPath();let last=0;for(let p of data.points){let t=Date.parse(p[0]);if(p[k]==null){last=0;continue}ctx[t-last>data.width*1500?'moveTo':'lineTo'](x(p[0]),y(p[k]));last=t}ctx.stroke()}ctx.strokeStyle='#b88cff';ctx.lineWidth=3;ctx.beginPath();let last=0;for(let p of data.points){let t=Date.parse(p[0]);if(p[3]==null){last=0;continue}ctx[last&&t-last<=data.width*1500?'lineTo':'moveTo'](x(p[0]),h-22-p[3]*14);last=t}ctx.stroke()}
 $('#plot').onpointermove=e=>{if(!data?.points.length)return;let t=Date.parse(data.start)+(e.offsetX-32)/($('#plot').clientWidth-46)*hours*3600000;
 let p=data.points.reduce((a,b)=>Math.abs(Date.parse(a[0])-t)<Math.abs(Date.parse(b[0])-t)?a:b);
-$('#detail').textContent=fmt(p[0])+' · CPU '+val(p[1],'°C')+' · Outside '+val(p[2],'°C')};
+$('#detail').textContent=fmt(p[0])+' · CPU '+val(p[1],'°C')+' · Outside '+val(p[2],'°C')+' · Fan '+(p[3]==null?'unknown':p[3]>=.5?'ON':'OFF')};
 async function load(){let id=++seq;try{let res=await fetch('/api/dashboard?hours='+hours);if(!res.ok)throw Error();let d=await res.json();if(id===seq){data=d;render(d);$('#error').textContent=''}}catch{$('#error').textContent='Could not refresh the dashboard. Retrying in one minute.'}}
 document.querySelectorAll('[data-hours]').forEach(b=>b.onclick=()=>{hours=b.dataset.hours;document.querySelectorAll('[data-hours]').forEach(x=>x.setAttribute('aria-pressed',x===b));load()});
 document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>{if(!$('#send').disabled){$('textarea').value=b.textContent;$('form').requestSubmit()}});
