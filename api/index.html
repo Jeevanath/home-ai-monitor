@@ -22,7 +22,7 @@ canvas{width:100%;height:235px;display:block}.chart-scroll{overflow-x:auto}.stat
 <p class="muted"><a href="/history" target="_blank" rel="noopener">Open power-cut history ↗</a></p><div class="ranges"><button data-hours="24" aria-pressed="true">24 hours</button><button data-hours="168">7 days</button><button data-hours="720">30 days</button></div></div>
 <p id="error" role="alert"></p><div class="metrics" id="metrics"></div><section id="infrastructure"><div class="row"><h2>Jellyfin & storage</h2><small>Host checks</small></div><div id="infra" class="infra-grid"></div></section>
 <section id="prediction" style="margin-bottom:18px"><h2>Next possible power cut</h2><p id="prediction-text" class="muted">Calculating from telemetry history…</p></section>
-<section id="admin-panel" class="admin-panel" style="display:none"><div class="row"><h2>Admin controls</h2><small>Administrator only</small></div><p class="muted" style="margin:8px 0 12px">Manage protected home controls and review submitted conversations.</p><a href="/lights">Lights</a><a href="/chat-reports">Conversation reports</a></section>
+<section id="admin-panel" class="admin-panel" style="display:none"><div class="row"><h2>Admin controls</h2><small>Administrator only</small></div><p class="muted" style="margin:8px 0 12px">Manage protected home controls and review submitted conversations.</p><div style="display:flex;flex-wrap:wrap;gap:12px"><a href="/lights">Lights</a><a href="/tank">Water tank</a><a href="/chat-reports">Conversation reports</a></div></section>
 <div class="grid">
 <section class="chart"><div class="row"><h2>Temperature history</h2><small>°C · IST</small></div>
 <div class="legend"><span>CPU</span><span>Outside</span><span>Fan ON</span></div>

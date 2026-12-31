@@ -29,8 +29,11 @@ statistics are sent to the configured Ollama host.
 
 Run `.venv/bin/python webapp.py --tailscale` from the project directory.
 The process prints its URLs. Omit --tailscale for localhost only. The default
-port is 8765. The app has no separate login. Any peer allowed to connect to
-that port by your tailnet policy can view the data and submit questions.
+port is 8765. The app uses HTTP Basic authentication. Configure
+`ADMIN_USERNAME`, `ADMIN_PASSWORD`, `TESTER_USERNAME`, and `TESTER_PASSWORD`
+in `.env`. Both roles can view the dashboard and submit questions; only admins
+can access the home controls and review conversation reports. Tailnet policy
+also determines which peers can reach the server.
 The server runs until stopped. It does not install a service.
 
 While running, the server syncs at startup and about once a minute. The browser
@@ -56,3 +59,33 @@ constant rated draw while on and one minute per ON reading. Missing samples
 are excluded. Upload coverage is the sample count divided by expected reports,
 capped at 100%. It cannot establish electrical uptime. Fan-on vs fan-off
 averages do not isolate the effect of cooling. Partial months are included.
+
+## Admin home controls
+
+The homepage displays links to Lights, Water tank, and Conversation reports
+only for admins. Their pages and management APIs also enforce admin access.
+
+### Lights
+
+Open `/lights` to view WiZ light states and control on/off, brightness, colour,
+and white colour temperature. Configure `WIZ_RPI_URL` with the Raspberry Pi
+controller's base URL. See [Raspberry Pi setup](rpi/README.md#wiz-light-control)
+for the WiZ service installation.
+
+### Water tank monitoring and control
+
+Open `/tank` to view the overhead tank's fill percentage, pump state, and
+reported update time, and to turn the pump on or off. Status refreshes every
+30 seconds. Set `TANK_API_URL` to the tank controller's base URL. The controller
+must provide `GET /api/tank` (fields: `percentage`, `pump`, `connected`, and
+optionally `message` and `updated_at`) and `POST /api/tank/pump/on` and
+`POST /api/tank/pump/off`. Without a configured controller, the page reports
+that hardware is not connected and pump commands are unavailable.
+
+### Conversation reports
+
+Signed-in users can submit the current conversation using **Report conversation**.
+Reports are stored as JSON files in `data/chat_reports/`. Admins can open
+`/chat-reports` to view individual reports, download all reports in one JSON
+file, or permanently delete all reports after confirming. Download a backup
+before deleting reports you want to retain.
