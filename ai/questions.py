@@ -18,6 +18,9 @@ class Query(BaseModel):
     start: str
     end: str
     watts: float = Field(ge=0, le=10000)
+    event_date: str = ""
+    event_time: str = ""
+    window_minutes: int = Field(default=15, ge=1, le=180)
 
 
 def bounds(q, now):
@@ -89,7 +92,9 @@ For availability questions, preserve the user's requested operation in the
 question text (for example: longest gap, latest gap, total missing time, or
 number of gaps). Do not calculate metrics; Python will calculate them exactly.
 Default last24. month means current calendar month. Use dates for custom ranges,
-with inclusive ISO YYYY-MM-DD start and end. Otherwise return empty strings.
+with inclusive ISO YYYY-MM-DD start and end. For a specific event such as a
+spike around 10:40 AM today, extract event_date and event_time in 24-hour
+format and use a 15-minute window. Otherwise return empty event fields.
 watts is fan power explicitly supplied in the question, otherwise 0.
 Recent conversation:\n{context or '(none)'}\nQuestion: {question}"""
     try:
@@ -104,6 +109,19 @@ Recent conversation:\n{context or '(none)'}\nQuestion: {question}"""
         return "No elapsed time in that period."
     data = report(start, end, verified=verified)
     measured = explain(q, data)
+    if q.event_date and q.event_time:
+        try:
+            event_time = datetime.strptime(
+                f"{q.event_date} {q.event_time}", "%Y-%m-%d %H:%M"
+            ).replace(tzinfo=IST)
+            event_start = event_time - timedelta(minutes=q.window_minutes)
+            event_end = min(event_time + timedelta(minutes=q.window_minutes), now)
+            event_data = report(event_start, event_end, verified=verified)
+            measured += "\nFocused readings around the requested event:\n"
+            for point in event_data.get("points", []):
+                measured += f"{point[0]} CPU={point[1]}°C outside={point[2]}°C fan={point[3]}\n"
+        except ValueError:
+            measured += "\nThe requested event time could not be parsed.\n"
     final_prompt = f"""Answer the user's question using only the measured telemetry below.
 Do not invent readings or causes. Explain correlations as evidence, not proof.
 If the data is insufficient, say so clearly. Include the relevant measured
