@@ -50,31 +50,8 @@ def bounds(q, now):
 def resolve(q, question):
     """Give explicit time ranges and units precedence over model guesses."""
     text = question.lower()
-    temperature_change_question = bool(re.search(
-        r"why|reason|dip|drop|fell|decrease|spike|spiked|peak|rose|increase|high",
-        text,
-    ))
-    month_gap_question = bool(re.search(
-        r"which month|what month|month.*(most|highest|maximum).*\b(power cuts?|outages?|gaps?|interruptions?)\b",
-        text,
-    ))
     watts = re.search(r"\b(\d+(?:\.\d+)?)\s*(?:w|watts?)\b", text)
     q.watts = float(watts[1]) if watts else 0
-    for pattern, topic in [
-        (r"power cuts?|outages?|availability|gaps?|missing|interruptions?", "availability"),
-        (r"uptime|how long.*(rpi|raspberry|system).*up|cpu load|processor load|system load", "system"),
-        (r"energy|electric|kwh|watt.hours", "energy"),
-        (r"trend|season|monthly|over time|getting hotter", "trend"),
-        (r"outside|outdoor|ambient|correlat|weather", "weather"),
-        (r"cooling|efficien", "cooling"),
-        (r"fan.*(run|on|operat|hour)|how (long|many hours).*fan", "fan"),
-        (r"temperature|cpu temp|hottest|coldest", "temperature"),
-    ]:
-        if re.search(pattern, text):
-            q.topic = topic
-            break
-    if temperature_change_question and re.search(r"temperature|\btemp\b|cpu|peak|spike|hot|cool", text):
-        q.topic = "temperature"
     dates = re.findall(r"\b\d{4}-\d\d-\d\d\b", text)
     rolling = re.search(r"(?:last|past) (\d+) (hours?|days?|weeks?)", text)
     if dates:
@@ -93,12 +70,6 @@ def resolve(q, question):
             if phrase in text:
                 q.period = period
                 break
-    if month_gap_question:
-        q.topic = "availability"
-        q.period = "all"
-        q.start = "month_gap_count"
-    elif temperature_change_question:
-        q.start = "temperature_change"
 
 
 def answer(question, verified, history=None):
@@ -106,13 +77,12 @@ def answer(question, verified, history=None):
     context = "\n".join(f"{x.get('role', 'user')}: {x.get('content', '')[:500]}" for x in history[-6:])
     if re.fullmatch(r"(?:hi|hello|hey|good morning|good afternoon|good evening)[!. ]*", question.strip(), re.IGNORECASE):
         return "Hello! I’m your Home AI Monitor assistant. How can I help you today?"
-    # Do not let the classifier turn greetings or casual chat into a telemetry
-    # query just because the model selected a valid topic by default.
-    if not re.search(r"temperature|cpu|fan|power|outage|availability|gap|missing|interrupt|uptime|load|energy|electric|kwh|watt|trend|weather|outside|outdoor|cooling|efficien|hot|humidity|rain|system|month|week|yesterday|today|last\s+\d+", question.lower()):
-        return general_answer(question, context)
     now = datetime.now(IST)
     prompt = f"""Classify this Raspberry Pi archive question. Today is {now.date()} IST.
-Use weather for outdoor vs CPU relationships, cooling for fan effectiveness,
+Classify by the meaning of the whole question, not by isolated words. For
+questions asking why a temperature rose, fell, spiked or changed—especially
+when comparing it with fan operation—use cooling and set start to
+temperature_change. Use weather for outdoor vs CPU relationships, cooling for fan effectiveness,
 availability for outages, power cuts or uptime, trend for monthly/seasonal changes.
 Use energy for electricity consumption. Use unsupported for unrelated requests.
 For availability questions, preserve the user's requested operation in the
