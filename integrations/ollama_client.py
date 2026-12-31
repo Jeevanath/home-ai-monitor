@@ -11,6 +11,8 @@ def _answer_only(text):
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE)
     text = re.sub(r"^.*?(?:\.\.\.done thinking\.|done thinking\.)\s*", "", text,
                   flags=re.DOTALL | re.IGNORECASE)
+    if "</think>" in text.lower():
+        text = text.split("</think>", 1)[1]
     return text.strip()
 
 

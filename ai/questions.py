@@ -92,9 +92,10 @@ For availability questions, preserve the user's requested operation in the
 question text (for example: longest gap, latest gap, total missing time, or
 number of gaps). Do not calculate metrics; Python will calculate them exactly.
 Default last24. month means current calendar month. Use dates for custom ranges,
-with inclusive ISO YYYY-MM-DD start and end. For a specific event such as a
-spike around 10:40 AM today, extract event_date and event_time in 24-hour
-format and use a 15-minute window. Use the recent conversation to resolve
+with inclusive ISO YYYY-MM-DD start and end. For any approximate time phrase
+such as “around 11 am today”, extract event_date and event_time in 24-hour
+format and use a 15-minute window. For CPU workload questions, use the system
+intent and still extract the event time. Use the recent conversation to resolve
 follow-ups such as “is this new?” or “did this happen before?” against the
 previous event. Otherwise return empty event fields.
 watts is fan power explicitly supplied in the question, otherwise 0.
