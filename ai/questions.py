@@ -103,7 +103,16 @@ Recent conversation:\n{context or '(none)'}\nQuestion: {question}"""
     if int(end.timestamp()) <= int(start.timestamp()):
         return "No elapsed time in that period."
     data = report(start, end, verified=verified)
-    return explain(q, data)
+    measured = explain(q, data)
+    final_prompt = f"""Answer the user's question using only the measured telemetry below.
+Do not invent readings or causes. Explain correlations as evidence, not proof.
+If the data is insufficient, say so clearly. Include the relevant measured
+values and answer the user's actual question directly.
+
+User question: {question}
+Measured telemetry analysis:
+{measured}"""
+    return ask_qwen(final_prompt) or measured
 
 
 def general_answer(question, context=""):
