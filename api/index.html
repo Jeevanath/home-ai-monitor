@@ -22,6 +22,7 @@ canvas{width:100%;height:235px;display:block}.chart-scroll{overflow-x:auto}.stat
 <p class="muted"><a href="/history" target="_blank" rel="noopener">Open power-cut history ↗</a></p><div class="ranges"><button data-hours="24" aria-pressed="true">24 hours</button><button data-hours="168">7 days</button><button data-hours="720">30 days</button></div></div>
 <p id="error" role="alert"></p><div class="metrics" id="metrics"></div><section id="infrastructure"><div class="row"><h2>Jellyfin & storage</h2><small>Host checks</small></div><div id="infra" class="infra-grid"></div></section>
 <section id="prediction" style="margin-bottom:18px"><h2>Next possible power cut</h2><p id="prediction-text" class="muted">Calculating from telemetry history…</p></section>
+<section id="admin-panel" class="admin-panel" style="display:none"><div class="row"><h2>Admin controls</h2><small>Administrator only</small></div><p class="muted" style="margin:8px 0 12px">Manage protected home controls and review submitted conversations.</p><a href="/lights">Lights</a><a href="/chat-reports">Conversation reports</a></section>
 <div class="grid">
 <section class="chart"><div class="row"><h2>Temperature history</h2><small>°C · IST</small></div>
 <div class="legend"><span>CPU</span><span>Outside</span><span>Fan ON</span></div>
@@ -39,6 +40,7 @@ const $=s=>document.querySelector(s), uptimeText=v=>{if(v==null)return 'Uptime u
 let data,longView=new URLSearchParams(location.search).get('view')==='history',hours=longView?'8760':'24',seq=0,chat=JSON.parse(sessionStorage.getItem('home-ai-chat')||'[]');
 fetch('/api/me').then(r=>r.json()).then(u=>$('#role').textContent='Signed in as '+(u.role==='admin'?'Admin':'Tester')).catch(()=>{});
 function newConversation(){chat=[];sessionStorage.removeItem('home-ai-chat');$('#answer').textContent='';renderChat()}
+fetch('/api/me').then(r=>r.json()).then(u=>{if(u.role==='admin')$('#admin-panel').style.display='block'}).catch(()=>{});
 async function reportChat(){let r=await fetch('/api/chat-reports',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({created_at:new Date().toISOString(),page:location.href,conversation:chat})});let d=await r.json();alert(r.ok?d.message+' Report ID: '+d.id:'Could not submit report: '+(d.detail||'unknown error'))}
 function renderChat(){let esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');$('#chat-history').innerHTML=chat.map(x=>'<div class="chat-message '+(x.role==='user'?'user':'assistant')+'"><span class="chat-label">'+(x.role==='user'?'You':'Qwen')+'</span>'+esc(x.content)+'</div>').join('');let box=$('#chat-history');box.scrollTop=box.scrollHeight}
 const icons=['M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0M12 12v6','M8 19h10a4 4 0 0 0 0-8A6 6 0 0 0 6 12a3.5 3.5 0 0 0 2 7M5 3v2M1 8h2M9 5l2-2','M12 12C-4 7 14-5 12 12C17-4 29 14 12 12C28 17 10 29 12 12C7 28-5 10 12 12','M3 12h4l3-8 4 16 3-8h4'];
