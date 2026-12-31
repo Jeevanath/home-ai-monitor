@@ -12,7 +12,9 @@ def _answer_only(text):
     text = re.sub(r"^.*?(?:\.\.\.done thinking\.|done thinking\.)\s*", "", text,
                   flags=re.DOTALL | re.IGNORECASE)
     if "</think>" in text.lower():
-        text = text.split("</think>", 1)[1]
+        text = re.split(r"</think>", text, flags=re.IGNORECASE)[-1]
+    if "<think>" in text.lower():
+        return ""
     return text.strip()
 
 
@@ -24,7 +26,7 @@ def ask_qwen(question: str, *, schema=None) -> str:
             model=OLLAMA_MODEL,
             format=schema,
             think=False,
-            options={"temperature": 0.1, "num_predict": 600},
+            options={"temperature": 0.1, "num_predict": 2048},
             messages=[
                 {
                     "role": "system",
@@ -38,12 +40,13 @@ def ask_qwen(question: str, *, schema=None) -> str:
                 },
                 {
                     "role": "user",
-                    "content": question
+                    "content": question + "\n/no_think"
                 }
             ]
         )
 
         if response.done_reason == "length":
+            print("Ollama response discarded: output token limit reached", flush=True)
             return ""
         return _answer_only(response.message.content)
 
